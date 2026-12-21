@@ -1,0 +1,271 @@
+{
+  "name": "Student FAQ Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "student-faq",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "c72c5cd8-421a-4402-844b-e9f52229eba4",
+      "name": "Webhook",
+      "webhookId": "2cfea7ac-e06e-4558-8794-9e4e1814e2af"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1120,
+        144
+      ],
+      "id": "55f07d89-5c66-4a94-a9cc-911a09286e26",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:11434/api/generate",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "model",
+              "value": "qwen2.5:3b"
+            },
+            {
+              "name": "stream",
+              "value": "={{ false }}"
+            },
+            {
+              "name": "format",
+              "value": "json"
+            },
+            {
+              "name": "prompt",
+              "value": "=You are a student FAQ assistant for a fictional college. Answer ONLY using the FAQ below.\n\nFAQ:\n1. Portal password: click \"Forgot Password\" on the student portal login page and follow the emailed link.\n2. Library card: apply at the college library desk with your student ID card.\n3. Bonafide certificate: submit a request form at the admin office. It takes 3 working days.\n4. Library hours: 9 AM to 6 PM, Monday to Saturday.\n\nRules:\n- If the FAQ directly answers the question, set confidence to 0.9.\n- If it does not, set confidence to 0.2 and answer \"I do not know.\" Never guess.\n\nReturn only JSON with these keys: category (string), confidence (number from 0 to 1), answer (string), priority (\"low\", \"medium\" or \"high\").\n\nStudent question: {{ $json.body.question }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        0
+      ],
+      "id": "5ecde14a-e1d7-4457-afbb-75444161a576",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "jsCode": "const question = $(\"Webhook\").first().json.body.question.trim();\n\nconst sensitive = /\\b(human|staff|advisor|talk to (someone|a person)|speak (to|with) (someone|a person)|complain\\w*|appeal\\w*|harass\\w*|bully\\w*|bullie[sd]|threat\\w*|discriminat\\w*|safety|unsafe|ragging|ragged|assault\\w*|abus\\w*|stalk\\w*|suicid\\w*|self[- ]?harm\\w*|(kill|hurt)(ing)? myself|emergency)\\b/i;\n\nconst escalationMessage = \"Your request has been flagged for human support. Please contact the student support office. If anyone is in immediate danger, call 112 now.\";\n\nreturn $input.all().map(item => {\n  let parsed = null;\n\n  try {\n    const p = JSON.parse(item.json.response);\n    const priority = p.priority.toLowerCase();\n\n    if (\n      typeof p.category === \"string\" &&\n      typeof p.confidence === \"number\" &&\n      p.confidence >= 0 &&\n      p.confidence <= 1 &&\n      typeof p.answer === \"string\" &&\n      p.answer.trim() !== \"\" &&\n      [\"low\", \"medium\", \"high\"].includes(priority)\n    ) {\n      parsed = { ...p, priority };\n    }\n  } catch (error) {\n    // bad model output: parsed stays null, so we escalate\n  }\n\n  const isSensitive = sensitive.test(question);\n  const needsHuman = !parsed || parsed.confidence < 0.7 || isSensitive;\n\n  return {\n    json: {\n      question,\n      category: parsed ? parsed.category : \"unknown\",\n      confidence: parsed ? parsed.confidence : null,\n      answer: needsHuman ? escalationMessage : parsed.answer,\n      priority: needsHuman ? \"high\" : parsed.priority,\n      valid: parsed !== null,\n      needsHuman\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "642907d5-87e9-4f40-a0f1-01923bf21f04",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "f5acea79-ec0b-46e4-bc25-506b24865f76",
+              "leftValue": "={{ $json.needsHuman }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        896,
+        0
+      ],
+      "id": "9fbff18e-c808-4e30-a726-09cec0cabbf4",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "8111e67c-1917-421a-b670-5e9ac5fb466f",
+      "name": "Respond to Webhook1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "101fe398-f097-4f70-9e76-edcae54140f0",
+              "leftValue": "={{ typeof $json.body?.question === 'string' && $json.body.question.trim().length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        224,
+        0
+      ],
+      "id": "7e294348-d089-4f1b-aa6f-8d51454d130c",
+      "name": "Check Input"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"question\": null,\n  \"category\": \"invalid_input\",\n  \"confidence\": null,\n  \"answer\": \"Please send a non-empty text value in the question field.\",\n  \"priority\": null,\n  \"valid\": false,\n  \"needsHuman\": false\n}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        496,
+        144
+      ],
+      "id": "10239432-0b81-481b-9e94-633a569049cb",
+      "name": "Respond Invalid Input"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Check Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond to Webhook1": {
+      "main": [
+        []
+      ]
+    },
+    "Check Input": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Invalid Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "e5b2ee1d-10d6-4ecf-850f-9abbd29f0633",
+  "meta": {
+    "instanceId": "2a910661f6fc7c7e1230c1d73f77795a2c1ff59a60b986eb537963845f22469c"
+  },
+  "nodeGroups": [],
+  "id": "SJywymv6TZ9Qk9dV",
+  "tags": []
+}
